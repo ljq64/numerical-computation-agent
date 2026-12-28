@@ -56,7 +56,7 @@ st.caption(f"实际输入：a = {a!r}，b = {b!r}，tol = {tol!r}，max_iter = {
 
 # 停止原因到中文说明的映射
 STOP_REASON_TEXT = {
-    "interval_tolerance": "区间半宽满足容差",
+    "interval_tolerance": "位置误差上界满足容差",
     "exact_root": "浮点计算下函数值为零",
     "max_iter": "达到最大迭代次数（可能未收敛）",
     "precision_limit": "达到浮点精度限制（区间无法继续缩小）",
@@ -99,9 +99,9 @@ if st.button("开始计算", type="primary"):
         if history.empty:
             # 零次迭代: 跳过表格与曲线, 按停止原因给出对应说明
             if result["停止原因"] == "exact_root":
-                st.info("未发生迭代：区间端点处浮点函数值为零，无需折半。")
+                st.info("未发生迭代：初始区间的端点或中点处浮点函数值为零，无需折半。")
             elif result["停止原因"] == "interval_tolerance":
-                st.info("未发生迭代：初始区间半宽已满足容差。")
+                st.info("未发生迭代：初始区间的位置误差上界已满足容差。")
             else:
                 st.info("未发生迭代（迭代记录为空）。")
         else:
