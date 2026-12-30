@@ -4,7 +4,9 @@
 
 第一版聚焦一个可复现的数值分析实验，用**二分法**求解固定方程 **x³ − x − 2 = 0**。可以在命令行输入中文指令，也可以在 Streamlit 页面调整参数、查看迭代表格和残差曲线。
 
-> **当前能力**　命令行通过关键词和正则表达式识别简单指令，计算由 Python 算法完成。当前无需模型密钥，尚未接入大语言模型，也不支持自定义方程或自动选择算法。
+> **第二阶段进度**　Streamlit 下拉框和 Python 算法层已支持[二分法](docs/bisection.md)、[牛顿迭代法](docs/newton.md)和[割线法](docs/secant.md)。在项目根目录运行 `python -m backend.algorithms.newton` 或 `python -m backend.algorithms.secant` 可查看默认实验。
+
+> **网页和自然语言入口**　自然语言命令行支持三种方法，通过关键词和正则表达式识别简单指令，计算由 Python 算法完成。当前无需模型密钥，尚未接入大语言模型，也不支持自定义方程或自动选择算法。
 
 ## 一次实验能看出什么？
 
@@ -36,7 +38,14 @@ conda env create -f environment.yml
 conda activate numerical-agent
 ```
 
-如果已有项目和环境，直接激活原环境并进入项目根目录即可。后续命令都在根目录运行。
+如果已有项目和环境，在 Anaconda Prompt 逐行执行。**必须先切换到项目根目录**，否则相对路径 `frontend/streamlit_app.py` 会从当前文件夹查找并报“文件不存在”。
+
+```bat
+conda activate D:\conda_envs\numerical-agent
+cd /d D:\毕设数值计算实验
+```
+
+确认提示符显示项目目录后，再运行下面的 Streamlit 启动命令。
 
 ### 在网页上做实验
 
@@ -44,15 +53,19 @@ conda activate numerical-agent
 python -m streamlit run frontend/streamlit_app.py
 ```
 
-打开终端显示的本地地址，保留默认参数，点击 **开始计算**。向下滚动可以查看迭代过程、残差曲线和完整 JSON 结果。按 `Ctrl+C` 停止服务。
+打开终端显示的本地地址，选择实验模式并点击运行按钮。按 `Ctrl+C` 停止服务。
 
-还可以改动一个参数，观察程序如何处理不同情况。
+切换到牛顿法时默认初值为 1.5，割线法默认初值为 1 和 2。两者可以分别调整步长和残差容差。最后步长不代表根的位置误差上界。
+
+使用二分法时可以改动一个参数，观察以下情况。
 
 | 改动 | 预期现象 |
 | --- | --- |
 | 将最大迭代次数改为 3 | 返回 3 次迭代后的结果，提示尚未满足容差 |
 | 将区间改为 `[2, 3]` | 两端函数值同号，无法通过异号条件保证有根 |
 | 将区间改为 `[2, 1]` | 提示左端点必须小于右端点 |
+
+在网页顶部选择 **三种算法对比**，点击 **运行对比**，查看验收结果、计时与调用次数。[实验说明](docs/algorithm_comparison.md) 解释了为什么二分法可能满足位置容差却超过共同残差上限。
 
 ### 在命令行输入中文指令
 
@@ -64,19 +77,21 @@ python -m backend.agent.natural_cli
 
 ```text
 用二分法在 1 到 2 之间求根
-用二分法求根，区间[1,2]
+用折半法求根，区间[1,2]
+用牛顿法求根，初值为 1.5
+用割线法求根，初值为 1 和 2
 ```
 
-命令行使用默认容差 `1e-8` 和最大迭代次数 `100`。建议每次只输入一个普通十进制区间，并核对回显的区间。复杂句式、多个区间或科学计数法端点可能被误读。需要调整精度或迭代上限时，请使用网页。
+命令行使用默认容差 `1e-8` 和最大迭代次数 `100`。每次输入一种方法和一组参数。支持科学计数法及“折半法”“牛顿迭代法”“弦截法”等别名。需要调整精度或迭代上限时，请使用网页。
 
 ## 代码如何组织
 
-两个入口共用同一个求根函数。网页直接传入表单参数，命令行先从文字中提取区间。算法调用公共校验函数，计算完成后将结果和迭代记录一起返回。
+网页和命令行共用 [registry.py](backend/core/registry.py) 选择算法。[models.py](backend/core/models.py) 统一构建三种算法的结果。算法调用公共校验函数，计算完成后将结果和迭代记录一起返回。
 
 | 入口或模块 | 职责 |
 | --- | --- |
 | [frontend/streamlit_app.py](frontend/streamlit_app.py) | 用 Streamlit 和 pandas 展示指标、表格和曲线 |
-| [backend/agent/natural_cli.py](backend/agent/natural_cli.py) | 识别中文指令、提取区间、调用求根函数 |
+| [backend/agent/natural_cli.py](backend/agent/natural_cli.py) | 通过 [parser.py](backend/agent/parser.py) 提取方法、区间或初值，再调用求根函数 |
 | [backend/algorithms/bisection.py](backend/algorithms/bisection.py) | 执行二分法，记录每轮中点和停止原因 |
 | [backend/core/validators.py](backend/core/validators.py) | 检查参数、非有限数值和函数求值异常 |
 | [tests/](tests/) | 验证求根、输入校验和指令识别 |
@@ -90,13 +105,13 @@ python -m backend.agent.natural_cli
 python -m pytest -q
 ```
 
-第一版包含 35 个测试，覆盖正常收敛、端点命中、反向区间、迭代上限、特殊数值及中文指令识别等情况。
+测试覆盖页面切换、正常收敛、端点命中、反向区间、迭代上限、特殊数值、牛顿法振荡及中文指令识别等情况。
 
 ## 后续计划
 
-- [ ] **算法对比**　支持自定义方程、牛顿法和割线法，统一实验结果格式，对比收敛过程。
+- [ ] **算法对比**　增加自定义方程输入，在相同验收标准下对比收敛过程和计算成本。
 - [ ] **自动求解**　搜索候选含根区间，在算法失败后按条件调整参数或切换方法，记录每次尝试。
 - [ ] **智能分析**　接入大语言模型和工具调用，用 LangGraph 编排多智能体协作，结合 RAG 数学知识库解释实验结果。
 - [ ] **实验管理**　使用 Vue 3 和 FastAPI 提供前后端服务，支持历史记录查询和实验报告导出。
 
-进一步阅读 [二分法原理与实验](docs/bisection.md) · [项目设计与规划](docs/project_overview.md)
+进一步阅读 [第二阶段总结](docs/数值计算实验智能体-第二阶段总结.md) · [二分法原理与实验](docs/bisection.md) · [项目设计与规划](docs/project_overview.md)

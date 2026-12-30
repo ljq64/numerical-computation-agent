@@ -28,3 +28,6 @@ htmlcov/
 # Large or temporary files
 .screenshots/
 *.log
+# Local Streamlit skill links into the Conda environment
+/.agents/skills/developing-with-streamlit
+/.claude/skills/developing-with-streamlit

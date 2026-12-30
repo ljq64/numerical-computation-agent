@@ -1,7 +1,7 @@
 """自然语言命令行解析测试: 直接运行 python tests/test_natural_cli.py 即可。
 
 重点验证: 对不支持的输入必须“不调用求解器”, 而不只是打印了提示文字。
-通过临时替换 natural_cli.bisection 为记录器, 统计求解器是否被调用。
+通过临时替换 natural_cli.solve 为记录器, 统计求解器是否被调用。
 """
 
 import io
@@ -26,7 +26,7 @@ import backend.agent.natural_cli as cli
 
 
 class SolverRecorder:
-    """替代 bisection 的假求解器: 记录调用参数, 可返回指定结果或模拟抛错。"""
+    """替代 solve 的假求解器: 记录调用参数, 可返回指定结果或模拟抛错。"""
 
     def __init__(self, raises=None, result=None):
         self.calls = []
@@ -39,7 +39,7 @@ class SolverRecorder:
             raise self.raises
         if self.result is not None:
             return self.result
-        left, right = args[0], args[1]
+        left, right = kwargs["a"], kwargs["b"]
         return {
             "根": (left + right) / 2,
             "迭代次数": 0,
@@ -54,14 +54,14 @@ class SolverRecorder:
 def run_handle(text, raises=None, result=None):
     """在替换求解器的前提下执行 handle_line, 返回 (记录器, 标准输出)。"""
     recorder = SolverRecorder(raises=raises, result=result)
-    original = cli.bisection
-    cli.bisection = recorder
+    original = cli.solve
+    cli.solve = recorder
     buffer = io.StringIO()
     try:
         with redirect_stdout(buffer):
             cli.handle_line(text)
     finally:
-        cli.bisection = original
+        cli.solve = original
     return recorder, buffer.getvalue()
 
 
@@ -75,7 +75,7 @@ def test_normal_bracket():
     ):
         recorder, output = run_handle(text)
         assert len(recorder.calls) == 1, f"应调用一次求解器: {text}"
-        assert recorder.calls[0][0] == (1.0, 2.0), f"区间解析错误: {text}"
+        assert recorder.calls[0] == (("bisection",), {"a": 1.0, "b": 2.0}), f"区间解析错误: {text}"
         assert "识别结果" in output
 
 
@@ -92,15 +92,15 @@ def test_illegal_interval():
         "用二分法在2到1之间求根", raises=ValueError("左端点 a 必须小于右端点 b")
     )
     assert len(recorder.calls) == 1
-    assert recorder.calls[0][0] == (2.0, 1.0)
+    assert recorder.calls[0] == (("bisection",), {"a": 2.0, "b": 1.0})
     assert "左端点 a 必须小于右端点 b" in output
 
 
 def test_other_method():
     """其他算法: 不应调用求解器。"""
-    recorder, output = run_handle("用牛顿法求根")
+    recorder, output = run_handle("用试位法求根")
     assert recorder.calls == []
-    assert "暂不支持该方法" in output
+    assert "没听懂" in output
 
 
 def test_other_equation():

@@ -8,6 +8,7 @@
 
 import math
 import numbers
+from decimal import Decimal
 
 
 def validate_finite_number(value, name):
@@ -26,21 +27,33 @@ def validate_finite_number(value, name):
     return number
 
 
-def validate_tolerance(tol):
+def parse_number(text: str, name: str) -> float:
+    """解析命令行数字，拒绝非法输入、溢出和非零数下溢为零。"""
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise ValueError(f"参数 {name} 必须是数字") from exc
+    # 只检查尾数，避免指数中的非零数字令 0e-400 被误判。
+    if value == 0 and not Decimal(text.lower().partition("e")[0]).is_zero():
+        raise ValueError(f"参数 {name} 的绝对值过小，转换为浮点数时会下溢为零")
+    return validate_finite_number(value, name)
+
+
+def validate_tolerance(tol, *, label="容差 tol"):
     """检查容差是否为有限正数, 返回 float。
 
     拒绝 0、负数、NaN、无穷大以及非实数类型。
     """
     if isinstance(tol, bool) or not isinstance(tol, numbers.Real):
-        raise ValueError("容差 tol 必须是实数")
+        raise ValueError(f"{label} 必须是实数")
     try:
         value = float(tol)
     except OverflowError as exc:
-        raise ValueError("容差 tol 必须是有限正数") from exc
+        raise ValueError(f"{label} 必须是有限正数") from exc
     if not math.isfinite(value):
-        raise ValueError("容差 tol 必须是有限正数, 不能是 NaN 或无穷大")
+        raise ValueError(f"{label} 必须是有限正数, 不能是 NaN 或无穷大")
     if value <= 0:
-        raise ValueError("容差 tol 必须大于 0")
+        raise ValueError(f"{label} 必须大于 0")
     return value
 
 

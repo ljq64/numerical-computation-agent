@@ -20,7 +20,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.core.functions import default_function
+from backend.core.models import SolverResult, make_result
 from backend.core.validators import (
+    parse_number,
     safe_evaluate,
     validate_interval,
     validate_max_iter,
@@ -47,16 +49,10 @@ def _endpoint_root(x):
     这只表示“浮点计算下函数值为 0”, 缺少含根区间, 无法给出严格的误差上界;
     因此误差上界记为 None（JSON 中为 null）, 并在“说明”中明确标注, 不提供虚假的精度保证。
     """
-    return {
-        "根": x,
-        "迭代次数": 0,
-        "误差上界": None,
-        "残差": 0.0,
-        "区间": [x, x],
-        "停止原因": "exact_root",
-        "迭代记录": [],
-        "说明": "端点处浮点函数值为 0, 仅表示浮点计算结果为零; 缺少含根区间, 无法严格确定误差上界",
-    }
+    return make_result(
+        x, 0.0, [], "exact_root", interval=[x, x],
+        message="端点处浮点函数值为 0, 仅表示浮点计算结果为零; 缺少含根区间, 无法严格确定误差上界",
+    )
 
 
 def _midpoint_and_bound(a: float, b: float) -> tuple[float, float]:
@@ -78,7 +74,7 @@ def bisection(
     max_iter: int = 100,
     *,
     func: Callable[[float], float] = default_function,
-) -> dict:
+) -> SolverResult:
     """二分法求解 func(x)=0。
 
     参数:
@@ -110,10 +106,9 @@ def bisection(
 
     # 端点、中点和最终根的函数值都通过 safe_evaluate 计算, 统一处理溢出/定义域等异常
     fa = safe_evaluate(func, a)
-    fb = safe_evaluate(func, b)
-
     if fa == 0:
         return _endpoint_root(a)
+    fb = safe_evaluate(func, b)
     if fb == 0:
         return _endpoint_root(b)
 
@@ -154,15 +149,6 @@ def bisection(
     # 包括达到迭代上限或初始区间已足够窄时，最终中点恰好命中零值的情况。
     if fmid == 0:
         stop_reason = "exact_root"
-    result = {
-        "根": mid,
-        "迭代次数": k,
-        "误差上界": bound,
-        "残差": abs(fmid),
-        "区间": [a, b],
-        "停止原因": stop_reason,
-        "迭代记录": records,
-    }
     notes = []
     if stop_reason == "exact_root":
         notes.append("中点处浮点函数值为 0，不保证真实误差为 0。")
@@ -170,21 +156,18 @@ def bisection(
         notes.append("受浮点精度限制，中点与端点重合，区间无法继续缩小，未达到容差。")
     if func is not default_function:
         notes.append("自定义函数须在初始区间连续。若存在间断点，区间缩小不能保证找到根，误差上界也可能无效。")
-    if notes:
-        result["说明"] = "".join(notes)
-    return result
+    return make_result(mid, fmid, records, stop_reason, interval=[a, b],
+                       bound=bound, message="".join(notes))
 
 
 if __name__ == "__main__":
     try:
-        left = float(input("请输入左端点 a: "))
-        right = float(input("请输入右端点 b: "))
-    except (ValueError, EOFError):
-        print("输入无效: 端点必须是数字。", file=sys.stderr)
-        sys.exit(1)
-
-    try:
+        left = parse_number(input("请输入左端点 a: "), "a")
+        right = parse_number(input("请输入右端点 b: "), "b")
         result = bisection(left, right)
+    except EOFError:
+        print("输入不完整，请提供两个端点。", file=sys.stderr)
+        sys.exit(1)
     except ValueError as exc:
         # 错误文案统一由 bisection() 提供, 这里只负责原样输出, 不再重复列举检查项
         print(exc, file=sys.stderr)
