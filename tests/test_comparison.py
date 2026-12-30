@@ -89,3 +89,18 @@ def test_strict_target_in_page():
     assert list(table["验收"]) == ["残差超限"] * 3
     assert all(table["浮点残差"].astype(float) == 0)
     assert all(table["验算残差"].astype(float) > 1e-30)
+
+
+def test_residual_display_near_limit():
+    page = Path(__file__).resolve().parents[1] / "frontend" / "streamlit_app.py"
+    app = AppTest.from_file(str(page), default_timeout=15).run()
+    app.radio[0].set_value("三种算法对比").run()
+    for target, message in [
+        (4.7225e-17, "4.722524963509892e-17 超过 4.7225e-17"),
+        (2.9786546250190115e-08, "转为浮点数后两者显示相同"),
+    ]:
+        field = next(i for i in app.number_input if i.label == "共同残差上限")
+        field.set_value(target)
+        app.button[0].click().run()
+        assert not app.exception
+        assert any(message in item.value for item in app.info)

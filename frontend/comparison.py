@@ -43,7 +43,7 @@ def comparison_page():
         low, high = report["耗时范围"]
         rows.append({
             "算法": name, "验收": status, "迭代": result["迭代次数"],
-            "验算残差": f"{report['验算残差']:.4e}",
+            "验算残差": repr(report["验算残差"]),
             "浮点残差": f"{result['残差']:.4e}",
             "中位耗时 (μs)": round(report["耗时中位数"], 2),
             "函数调用": report["函数调用"], "导数调用": report["导数调用"],
@@ -52,7 +52,12 @@ def comparison_page():
         })
         if status == "残差超限":
             hint = "当前浮点计算已舍入为零，继续减小容差可能无效。" if reason == "exact_root" else ""
-            st.info(f"{name}验算残差 {report['验算残差']:.4e} 超过 {target:g}。{hint}")
+            checked = report["验算残差"]
+            # 精确分数可能略高于上限，但转回 float 后两者相等。
+            if checked == target:
+                st.info(f"{name}精确验算残差略高于上限 {target!r}，转为浮点数后两者显示相同。{hint}")
+            else:
+                st.info(f"{name}验算残差 {checked!r} 超过 {target!r}。{hint}")
         elif not passed:
             st.warning(f"{name}未收敛。{result.get('说明', reason)}")
         for i, value in enumerate(report["求值残差"], 1):

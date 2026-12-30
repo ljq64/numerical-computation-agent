@@ -1,5 +1,7 @@
 """注册表统一调用及算法参数契约测试。"""
 
+from fractions import Fraction
+
 import pytest
 
 from backend.core.registry import METHODS, solve
@@ -71,3 +73,25 @@ def test_non_string_method(method):
 def test_residual_error_label(method, params):
     with pytest.raises(ValueError, match="^残差容差 residual_tol 必须大于 0$"):
         solve(method, **params, residual_tol=0)
+
+
+@pytest.mark.parametrize("method, params", [
+    ("bisection", {"a": 0, "b": 2}),
+    ("secant", {"x0": 0, "x1": 2}),
+    ("newton", {"x0": 0, "dfunc": lambda x: Fraction(1, 10**400)}),
+])
+def test_nonzero_fraction_never_becomes_root(method, params):
+    with pytest.raises(ValueError, match="返回值.*下溢"):
+        solve(method, func=lambda x: (Fraction(x)-1) / 10**400, **params)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_initial_value_underflow(sign):
+    with pytest.raises(ValueError, match="x0.*下溢"):
+        solve("newton", x0=Fraction(sign, 10**400))
+
+
+def test_fraction_zero_and_smallest_float():
+    result = solve("secant", x0=Fraction(1, 2**1074), x1=1, func=Fraction)
+    assert result["迭代记录"][0]["前一点"] == 5e-324
+    assert result["根"] == 0 and result["停止原因"] == "exact_root"

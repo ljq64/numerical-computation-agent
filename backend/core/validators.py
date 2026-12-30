@@ -22,6 +22,8 @@ def validate_finite_number(value, name):
         number = float(value)
     except OverflowError as exc:
         raise ValueError(f"参数 {name} 超出浮点数可表示范围") from exc
+    if number == 0 and value != 0:
+        raise ValueError(f"参数 {name} 转换为浮点数时下溢为零")
     if not math.isfinite(number):
         raise ValueError(f"参数 {name} 必须是有限实数, 不能是 NaN 或无穷大")
     return number
@@ -104,6 +106,8 @@ def safe_evaluate(function, x):
         number = float(result)
     except OverflowError as exc:
         raise ValueError(f"函数在 x = {x} 处的返回值超出浮点数可表示范围") from exc
+    if number == 0 and result != 0:
+        raise ValueError(f"函数在 x = {x} 处的返回值转换为浮点数时下溢为零")
     if not math.isfinite(number):
         raise ValueError(f"函数在 x = {x} 处的返回值为 NaN 或无穷大")
     return number
